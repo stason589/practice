@@ -1,14 +1,11 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 )
 
-func CryptHttp(prefix []byte, msg string) (string, error) {
-	if len(prefix) == 0 {
-		return "", errors.New("Prefix is empty")
-	}
+func CryptHttp(msg string) (string, error) {
+	prefix := []byte("http://")
 	byteMsg := []byte(msg)
 	for i := 0; i < len(byteMsg); i++ {
 		if byteMsg[i] == prefix[0] {
@@ -24,7 +21,7 @@ func CryptHttp(prefix []byte, msg string) (string, error) {
 				}
 			}
 			if matched {
-				for j := i; j < len(byteMsg) && byteMsg[j] != ' '; j++ {
+				for j := i + len(prefix); j < len(byteMsg) && byteMsg[j] != ' '; j++ {
 					byteMsg[j] = '*'
 				}
 			}
@@ -35,9 +32,8 @@ func CryptHttp(prefix []byte, msg string) (string, error) {
 }
 
 func main() {
-	prefix := []byte("http://")
-	message := "Hello, it's my page: http://localhost.com"
-	result, err := CryptHttp(prefix, message)
+	message := "Hello, it's my page: http://localhost.com http://localhost.com http://234 http://localhost.com"
+	result, err := CryptHttp(message)
 	if err != nil {
 		fmt.Println(err)
 	}
