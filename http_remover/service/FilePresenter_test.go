@@ -32,8 +32,6 @@ func TestFilePresenter_present(t *testing.T) {
 	pres := NewFilePresenter(filePath)
 	err := pres.present([]string{"hello", "http://***"})
 	require.NoError(t, err)
-
-	// Читаем файл и проверяем, что туда действительно записались строки
 	content, err := os.ReadFile(filePath)
 	require.NoError(t, err)
 	assert.Equal(t, "hello\nhttp://***\n", string(content))

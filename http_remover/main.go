@@ -9,6 +9,7 @@ import (
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Println("Not enough args, enter path to produce")
+		fmt.Println("Usage: ./run.exe [inputPath] [outputPath]")
 		return
 	}
 	inputPath := os.Args[1]
