@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"os"
 	"practice/http_remover/service"
+	"time"
 )
 
 func main() {
@@ -20,7 +23,9 @@ func main() {
 	}
 	filePresenter := service.NewFilePresenter(outputPath)
 	service := service.NewService(fileProducer, filePresenter)
-	if err := service.Run(); err != nil {
-		fmt.Println(err)
+	ctx := context.Background()
+	ctx, _ = context.WithTimeout(ctx, time.Second*5)
+	if err := service.Run(ctx); err != nil {
+		log.Print(err)
 	}
 }

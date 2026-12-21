@@ -1,7 +1,9 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -58,7 +60,7 @@ func TestService_cryptHttp(t *testing.T) {
 	}
 }
 
-// 2. Тестируем сценарии работы метода Run() с моками
+// 2. Тестируем сценарии работы метода Run(ctx) с моками
 func TestService_Run(t *testing.T) {
 	t.Run("успешный сценарий: прочитал, замаскировал, передал в presenter", func(t *testing.T) {
 		mockProd := NewMockProducer(t)
@@ -73,15 +75,49 @@ func TestService_Run(t *testing.T) {
 			"no links here",
 		}
 
-		// Ожидаем вызов produce() и возвращаем тестовые строки
 		mockProd.On("produce").Return(input, nil).Once()
-		// Ожидаем, что в present() придут уже замаскированные строки
 		mockPres.On("present", expected).Return(nil).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run()
+		err := svc.Run(context.Background())
 
 		require.NoError(t, err)
+	})
+
+	t.Run("многопоточная обработка (>10 элементов) сохраняет порядок", func(t *testing.T) {
+		mockProd := NewMockProducer(t)
+		mockPres := NewMockPresenter(t)
+
+		const count = 50
+		input := make([]string, count)
+		expected := make([]string, count)
+		for i := 0; i < count; i++ {
+			input[i] = fmt.Sprintf("item %d: http://example.com", i)
+			expected[i] = fmt.Sprintf("item %d: http://***********", i)
+		}
+
+		mockProd.On("produce").Return(input, nil).Once()
+		mockPres.On("present", expected).Return(nil).Once()
+
+		svc := NewService(mockProd, mockPres)
+		err := svc.Run(context.Background())
+
+		require.NoError(t, err)
+	})
+
+	t.Run("отмена контекста прерывает работу и возвращает ошибку", func(t *testing.T) {
+		mockProd := NewMockProducer(t)
+		mockPres := NewMockPresenter(t)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		mockProd.On("produce").Return([]string{"http://site.com", "http://test.org"}, nil).Once()
+
+		svc := NewService(mockProd, mockPres)
+		err := svc.Run(ctx)
+
+		require.ErrorIs(t, err, context.Canceled)
 	})
 
 	t.Run("ошибка в producer: presenter не должен вызываться", func(t *testing.T) {
@@ -90,10 +126,9 @@ func TestService_Run(t *testing.T) {
 
 		prodErr := errors.New("read failed")
 		mockProd.On("produce").Return(nil, prodErr).Once()
-		// На mockPres ожиданий не ставим: если present() вызовется, тест автоматически упадёт
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run()
+		err := svc.Run(context.Background())
 
 		require.ErrorIs(t, err, prodErr)
 	})
@@ -107,7 +142,7 @@ func TestService_Run(t *testing.T) {
 		mockPres.On("present", []string{"http://******"}).Return(presErr).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run()
+		err := svc.Run(context.Background())
 
 		require.ErrorIs(t, err, presErr)
 	})
