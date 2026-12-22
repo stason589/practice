@@ -79,7 +79,7 @@ func TestService_Run(t *testing.T) {
 		mockPres.On("present", expected).Return(nil).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run(context.Background())
+		err := svc.Run()
 
 		require.NoError(t, err)
 	})
@@ -100,7 +100,7 @@ func TestService_Run(t *testing.T) {
 		mockPres.On("present", expected).Return(nil).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run(context.Background())
+		err := svc.Run()
 
 		require.NoError(t, err)
 	})
@@ -109,13 +109,10 @@ func TestService_Run(t *testing.T) {
 		mockProd := NewMockProducer(t)
 		mockPres := NewMockPresenter(t)
 
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-
 		mockProd.On("produce").Return([]string{"http://site.com", "http://test.org"}, nil).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run(ctx)
+		err := svc.Run()
 
 		require.ErrorIs(t, err, context.Canceled)
 	})
@@ -128,7 +125,7 @@ func TestService_Run(t *testing.T) {
 		mockProd.On("produce").Return(nil, prodErr).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run(context.Background())
+		err := svc.Run()
 
 		require.ErrorIs(t, err, prodErr)
 	})
@@ -142,7 +139,7 @@ func TestService_Run(t *testing.T) {
 		mockPres.On("present", []string{"http://******"}).Return(presErr).Once()
 
 		svc := NewService(mockProd, mockPres)
-		err := svc.Run(context.Background())
+		err := svc.Run()
 
 		require.ErrorIs(t, err, presErr)
 	})

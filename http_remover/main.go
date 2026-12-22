@@ -25,7 +25,7 @@ func main() {
 	service := service.NewService(fileProducer, filePresenter)
 	ctx := context.Background()
 	ctx, _ = context.WithTimeout(ctx, time.Second*5)
-	if err := service.Run(ctx); err != nil {
+	if err := service.Run(); err != nil {
 		log.Print(err)
 	}
 }

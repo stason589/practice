@@ -1,10 +1,6 @@
 package service
 
-import (
-	"context"
-	"errors"
-	"sync"
-)
+import "sync"
 
 type Producer interface {
 	produce() ([]string, error)
@@ -19,16 +15,7 @@ type Service struct {
 	pres Presenter
 }
 
-type task struct {
-	index int
-	text  string
-}
-
-type result struct {
-	index int
-	text  string
-	err   error
-}
+const maxWorkers = 10
 
 func NewService(prod Producer, pres Presenter) *Service {
 	return &Service{prod: prod, pres: pres}
@@ -61,60 +48,40 @@ func (s Service) cryptHttp(msg string) (string, error) {
 	return result, nil
 }
 
-func (s *Service) Run(ctx context.Context) error {
+func (s *Service) Run() error {
 	lines, err := s.prod.produce()
-	const maxWorkers = 10
-
 	if err != nil {
 		return err
 	}
 
-	sem := make(chan struct{}, maxWorkers)
-	inputCh := make(chan task, len(lines))
-	outputCh := make(chan result, len(lines))
-	var wg sync.WaitGroup
-	masked := make([]string, len(lines))
-	go func() {
-		for i, line := range lines {
-			inputCh <- task{index: i, text: line}
-		}
-		close(inputCh)
-	}()
-loop:
-	for i := range inputCh {
-		select {
-		case sem <- struct{}{}:
-			wg.Add(1)
-			go func(i task) {
-				defer wg.Done()
-				defer func() { <-sem }()
-				res, localErr := s.cryptHttp(i.text)
-				outputCh <- result{index: i.index, text: res, err: localErr}
+	masked := make([]string, 0, len(lines))
+	outputCh := make(chan string, len(lines))
 
-			}(i)
-		case <-ctx.Done():
-			break loop
-		}
+	sem := make(chan struct{}, maxWorkers)
+	var wg sync.WaitGroup
+
+	for _, line := range lines {
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(line string) {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			line, err := s.cryptHttp(line)
+			if err != nil {
+				return
+			}
+			outputCh <- line
+		}(line)
 	}
+
 	go func() {
 		wg.Wait()
 		close(outputCh)
 	}()
-	var errs []error
-	for i := range outputCh {
-		if i.err != nil {
-			errs = append(errs, i.err)
-		}
-		masked[i.index] = i.text
 
-	}
-
-	if ctx.Err() != nil {
-		errs = append(errs, ctx.Err())
-	}
-
-	if len(errs) > 0 {
-		return errors.Join(errs...)
+	for line := range outputCh {
+		masked = append(masked, line)
 	}
 	return s.pres.present(masked)
 }
