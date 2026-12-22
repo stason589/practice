@@ -1,5 +1,9 @@
 package service
 
+import (
+	"sync"
+)
+
 type Producer interface {
 	produce() ([]string, error)
 }
@@ -46,20 +50,42 @@ func (s Service) cryptHttp(msg string) (string, error) {
 
 func (s *Service) Run() error {
 	lines, err := s.prod.produce()
+	const maxWorkers = 10
 	if err != nil {
 		return err
 	}
 	masked := make([]string, 0)
+	inputCh := make(chan string, len(lines))
+	outputCh := make(chan string, len(lines))
 	for _, line := range lines {
-		line, err = s.cryptHttp(line)
-		if err != nil {
-			return err
-		}
+		inputCh <- line
+	}
+	close(inputCh)
+	go s.startWork(maxWorkers, inputCh, outputCh)
+	for line := range outputCh {
 		masked = append(masked, line)
 	}
-	err = s.pres.present(masked)
-	if err != nil {
-		return err
+	return s.pres.present(masked)
+
+}
+
+func (s *Service) startWork(maxWorkers int, inputChan <-chan string, outputChan chan<- string) {
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxWorkers)
+	for line := range inputChan {
+		sem <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			res, err := s.cryptHttp(line)
+			if err != nil {
+				return
+			}
+			outputChan <- res
+		}()
 	}
-	return nil
+	wg.Wait()
+	close(outputChan)
+
 }
